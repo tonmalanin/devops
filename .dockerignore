@@ -1,0 +1,9 @@
+.git
+screenshots
+README.md
+build-push.sh
+docker-compose.yml
+.gitignore
+
+.env
+.env.*
