@@ -1,0 +1,8 @@
+services:
+  app:
+    build: .
+    image: lab-app:1.0
+    environment:
+      PORT: "8080"
+    ports:
+      - "8080:8080"
