@@ -1,79 +1,54 @@
-# Лабораторная 2.2 - Docker Compose
+# Лабораторная 4 - Kubernetes
 
-Стек из трёх сервисов: Nginx (reverse proxy), HTTP-приложение на Go из лабораторной 2.1 и PostgreSQL. Nginx и приложение находятся в сети `frontend`, приложение и база данных в `backend`. На хосте опубликован только порт 80 Nginx. PostgreSQL хранит данные в именованном томе `pgdata`.
+Перенос проекта Docker Compose из лабораторной 2 в локальный Kubernetes (Minikube). Исходники Go и Dockerfile сохранены. Nginx проксирует запросы к `app:8080`, PostgreSQL (`db:5432`) использует PVC `pgdata`. Только Nginx имеет Service типа NodePort, остальные - ClusterIP. Приложение не обращается к БД. Сети Compose заменены общей сетью Kubernetes.
 
 ## Запуск
 
-Требуются Docker и Docker Compose v2. Порт 80 должен быть свободен.
+Нужны Docker, Minikube и kubectl. Docker должен быть запущен.
 
 ```bash
-cp .env.example .env
+minikube start --driver=docker
+kubectl config use-context minikube
+docker build -t lab-app:1.0 .
+minikube image load lab-app:1.0
 ```
 
-Укажите непустой пароль PostgreSQL в `.env`.
+Создайте `.env` из `.env.example`, если его ещё нет, и заполните POSTGRES_PASSWORD непустым паролем. Если используете существующий PVC, оставьте прежние учётные данные.
 
 ```bash
-docker compose up -d --build
-docker compose ps
-curl -i http://localhost/health
+kubectl create secret generic postgres-secret --from-env-file=.env
+kubectl apply -f kube/postgres.yaml
+kubectl apply -f kube/app.yaml
+kubectl apply -f kube/nginx.yaml
+kubectl rollout status deployment/db --timeout=300s
+kubectl rollout status deployment/app --timeout=300s
+kubectl rollout status deployment/nginx --timeout=300s
+kubectl get pods,svc,pvc
+minikube service nginx --url
 ```
 
-Ожидается HTTP 200 и `{"status":"ok"}`. Дождитесь статуса healthy у приложения и БД.
-
-## Проверка сохранения данных PostgreSQL
-
-Создайте таблицу и запись:
+При повторном запуске с существующим Secret пропустите его создание. Для проверки HTTP подставьте URL, который вернула последняя команда:
 
 ```bash
-docker compose exec -T db psql -U labuser -d labdb -c "CREATE TABLE IF NOT EXISTS demo (id integer PRIMARY KEY, message text); INSERT INTO demo VALUES (1, 'persistent data') ON CONFLICT (id) DO UPDATE SET message = EXCLUDED.message;"
+curl -i URL/health
 ```
 
-Пересоздайте контейнеры, сохранив том:
-
-```bash
-docker compose down
-docker compose up -d
-```
-
-После готовности БД:
-
-```bash
-docker compose exec -T db psql -U labuser -d labdb -c 'SELECT * FROM demo;'
-```
-
-Ожидается строка `1 | persistent data`. Если изменили пользователя или имя БД в `.env`, подставьте их вместо `labuser` и `labdb`. Приложение не использует БД напрямую, её сохранность проверяется через psql.
-
-## Проверка портов
-
-```bash
-docker compose ps
-docker compose port nginx 80
-```
-
-Только у Nginx должна быть привязка порта хоста (`0.0.0.0:80->80/tcp`). Записи `8080/tcp` или `5432/tcp` без привязки к хосту не означают публикацию порта.
+Ожидается HTTP 200 и `{"status":"ok"}`.
 
 ## Остановка
 
-```bash
-docker compose down
-```
-
-Том сохраняется. `docker compose down -v` удаляет также данные PostgreSQL
+`minikube stop` - остановить локальный кластер, сохранив его состояние. Для удаления только рабочих нагрузок: `kubectl delete deployment app nginx db` и `kubectl delete service app nginx db`. PVC сохраняется. Удаление PVC или всего Minikube может привести к потере данных.
 
 ## Скриншоты
 
-### Статус контейнеров и опубликованные порты
+### Состояние кластера
 
-![Статус контейнеров](screenshots/01-containers.png)
+![Узел Minikube в состоянии Ready](screenshots/01-nodes.png)
 
-### HTTP-ответ через Nginx
+### Ресурсы Kubernetes
 
-![HTTP-ответ](screenshots/02-health.png)
+![Pods, Services и PVC](screenshots/02-resources.png)
 
-### Создание таблицы и добавление записи
+### Проверка приложения через Nginx
 
-![Добавление записи](screenshots/03-db-insert.png)
-
-### Чтение данных PostgreSQL после пересоздания контейнеров
-
-![Чтение данных](screenshots/04-db-persistence.png)
+![HTTP 200 OK через NodePort](screenshots/03-health.png)
