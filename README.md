@@ -1,60 +1,79 @@
-# Docker #1 - лабораторная 2.1
+# Лабораторная 2.2 - Docker Compose
 
-Минимальное HTTP-приложение на Go с эндпоинтом `/health`. Dockerfile использует multi-stage build: компиляция в Go-образе, затем копирование статического бинарного файла в Alpine. Приложение запускается от непривилегированного пользователя `app`. Порт задаётся переменной `PORT` (по умолчанию 8080).
+Стек из трёх сервисов: Nginx (reverse proxy), HTTP-приложение на Go из лабораторной 2.1 и PostgreSQL. Nginx и приложение находятся в сети `frontend`, приложение и база данных в `backend`. На хосте опубликован только порт 80 Nginx. PostgreSQL хранит данные в именованном томе `pgdata`.
 
-## Сборка и запуск
+## Запуск
 
-Требуются Docker Engine и Docker Compose v2.
+Требуются Docker и Docker Compose v2. Порт 80 должен быть свободен.
 
 ```bash
-docker build -t lab-app:1.0 .
-docker run -d --name lab21-app -p 8080:8080 -e PORT=8080 lab-app:1.0
-curl -i http://localhost:8080/health
-docker ps --filter name=lab21-app
-docker exec lab21-app id
+cp .env.example .env
 ```
 
-Ожидается HTTP 200 и `{"status":"ok"}`. Статус контейнера после первой успешной проверки - `healthy`, UID пользователя не равен 0.
-
-Перед запуском через Compose освободите порт:
+Укажите непустой пароль PostgreSQL в `.env`.
 
 ```bash
-docker rm -f lab21-app
 docker compose up -d --build
 docker compose ps
-curl -i http://localhost:8080/health
-docker compose down
+curl -i http://localhost/health
 ```
+
+Ожидается HTTP 200 и `{"status":"ok"}`. Дождитесь статуса healthy у приложения и БД.
+
+## Проверка сохранения данных PostgreSQL
+
+Создайте таблицу и запись:
+
+```bash
+docker compose exec -T db psql -U labuser -d labdb -c "CREATE TABLE IF NOT EXISTS demo (id integer PRIMARY KEY, message text); INSERT INTO demo VALUES (1, 'persistent data') ON CONFLICT (id) DO UPDATE SET message = EXCLUDED.message;"
+```
+
+Пересоздайте контейнеры, сохранив том:
+
+```bash
+docker compose down
+docker compose up -d
+```
+
+После готовности БД:
+
+```bash
+docker compose exec -T db psql -U labuser -d labdb -c 'SELECT * FROM demo;'
+```
+
+Ожидается строка `1 | persistent data`. Если изменили пользователя или имя БД в `.env`, подставьте их вместо `labuser` и `labdb`. Приложение не использует БД напрямую, её сохранность проверяется через psql.
+
+## Проверка портов
+
+```bash
+docker compose ps
+docker compose port nginx 80
+```
+
+Только у Nginx должна быть привязка порта хоста (`0.0.0.0:80->80/tcp`). Записи `8080/tcp` или `5432/tcp` без привязки к хосту не означают публикацию порта.
 
 ## Остановка
 
 ```bash
-docker rm -f lab21-app
+docker compose down
 ```
 
-## Сборка и выгрузка образа в registry
-
-Скрипт `build-push.sh` собирает образ с указанным тегом и отправляет его в выбранный registry. Для выгрузки необходимы учётная запись и права на запись в соответствующий репозиторий.
-
-```bash
-docker login
-./build-push.sh USERNAME/lab-app:1.0
-```
+Том сохраняется. `docker compose down -v` удаляет также данные PostgreSQL
 
 ## Скриншоты
 
-### Статус контейнера
+### Статус контейнеров и опубликованные порты
 
-![Запущенный контейнер со статусом healthy](screenshots/01-containers.png)
+![Статус контейнеров](screenshots/01-containers.png)
 
-### Проверка HTTP-эндпоинта
+### HTTP-ответ через Nginx
 
-![HTTP 200 OK](screenshots/02-health.png)
+![HTTP-ответ](screenshots/02-health.png)
 
-### Запуск от непривилегированного пользователя
+### Создание таблицы и добавление записи
 
-![UID 100, пользователь app](screenshots/03-non-root.png)
+![Добавление записи](screenshots/03-db-insert.png)
 
-### Размер образа
+### Чтение данных PostgreSQL после пересоздания контейнеров
 
-![Размер собранного образа](screenshots/04-image.png)
+![Чтение данных](screenshots/04-db-persistence.png)
