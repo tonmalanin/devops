@@ -1,0 +1,5 @@
+diff_report_*.txt
+system_report_*.csv
+.monitor.*
+*.matches.txt
+*.count.txt
