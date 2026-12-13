@@ -1,33 +1,22 @@
 services:
-  ansible-control:
-    build:
-      context: .
-      dockerfile: dockerfileUbuntuHost
-    container_name: ansible-control
-    working_dir: /workspace
-    volumes:
-      - ./ansible:/workspace:ro
-    depends_on:
-      - nginxhost
-      - apphost
-    networks: [labnet]
-
-  nginxhost:
-    build:
-      context: .
-      dockerfile: dockerfileUbuntu
-    container_name: nginx-host
+  jenkins:
+    build: ./docker/jenkins
     ports:
-      - "8080:80"
-    networks: [labnet]
-
+      - "127.0.0.1:8080:8080"
+    volumes:
+      - jenkins_home:/var/jenkins_home
+  nexus:
+    image: sonatype/nexus3:latest
+    ports:
+      - "127.0.0.1:8081:8081"
+    volumes:
+      - nexus_data:/nexus-data
   apphost:
-    build:
-      context: .
-      dockerfile: dockerfileUbuntu
-    container_name: app-host
-    networks: [labnet]
-
-networks:
-  labnet:
-    driver: bridge
+    build: ./docker/target
+    environment:
+      TARGET_PASSWORD: ${TARGET_PASSWORD:?Set TARGET_PASSWORD in .env}
+    ports:
+      - "127.0.0.1:8082:8080"
+volumes:
+  jenkins_home:
+  nexus_data:

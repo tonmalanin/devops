@@ -1,7 +1,0 @@
----
-- name: Test connection
-  hosts: all
-  gather_facts: false
-  tasks:
-    - name: Ping servers
-      ansible.builtin.ping:

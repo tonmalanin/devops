@@ -1,0 +1,35 @@
+pipeline {
+    agent any
+    options { disableConcurrentBuilds() }
+    parameters { string(name: 'ARTIFACT_VERSION', defaultValue: '', description: 'Build number in Nexus') }
+    environment {
+        NEXUS_URL = 'http://nexus:8081/repository/lab-app'
+        ANSIBLE_HOST_KEY_CHECKING = 'False'
+    }
+    stages {
+        stage('Download from Nexus') {
+            steps {
+                script {
+                    if (!(params.ARTIFACT_VERSION ==~ /[0-9]+/)) { error('Provide a numeric artifact version') }
+                }
+                withCredentials([usernamePassword(credentialsId: 'nexus_cred', usernameVariable: 'NEXUS_USER', passwordVariable: 'NEXUS_PASSWORD')]) {
+                    sh '''
+                        set +x
+                        mkdir -p out
+                        curl --fail --silent --show-error -u "$NEXUS_USER:$NEXUS_PASSWORD" -o out/lab-app "$NEXUS_URL/$ARTIFACT_VERSION/lab-app"
+                    '''
+                }
+            }
+        }
+        stage('Run Ansible') {
+            steps {
+                withCredentials([usernamePassword(credentialsId: 'target_cred', usernameVariable: 'TARGET_USER', passwordVariable: 'TARGET_PASSWORD')]) {
+                    sh 'ansible-playbook -i ansible/inventory.ini ansible/deploy.yml'
+                }
+            }
+        }
+        stage('Health check') {
+            steps { sh 'curl --fail --show-error --retry 10 --retry-connrefused http://apphost:8080/health' }
+        }
+    }
+}

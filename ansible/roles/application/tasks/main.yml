@@ -8,7 +8,6 @@
 - name: Install dependencies
   ansible.builtin.apt:
     name:
-      - golang-go
       - ca-certificates
       - procps
       - curl
@@ -22,26 +21,13 @@
     mode: '0755'
   loop:
     - /opt/lab-app
-    - /opt/lab-app/src
     - /opt/lab-app/bin
 
-- name: Copy Go application source
+- name: Copy binary downloaded from Nexus
   ansible.builtin.copy:
-    src: main.go
-    dest: /opt/lab-app/src/main.go
-    mode: '0644'
-  register: app_source
-
-- name: Check compiled binary
-  ansible.builtin.stat:
-    path: /opt/lab-app/bin/lab-app
-  register: app_binary
-
-- name: Compile application on target
-  ansible.builtin.command: go build -o /opt/lab-app/bin/lab-app /opt/lab-app/src/main.go
-  environment:
-    GO111MODULE: 'off'
-  when: app_source.changed or not app_binary.stat.exists
+    src: "{{ playbook_dir }}/../out/lab-app"
+    dest: /opt/lab-app/bin/lab-app
+    mode: '0755'
   notify: Restart application
 
 - name: Install application management script
@@ -51,13 +37,13 @@
     mode: '0755'
   notify: Restart application
 
+- name: Flush restart notifications before starting application
+  ansible.builtin.meta: flush_handlers
+
 - name: Ensure application is running
   ansible.builtin.command: /opt/lab-app/run-app.sh start
   register: app_start
   changed_when: "'started' in app_start.stdout"
-
-- name: Flush restart notifications before health check
-  ansible.builtin.meta: flush_handlers
 
 - name: Verify app health
   ansible.builtin.uri:

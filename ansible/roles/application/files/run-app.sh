@@ -11,7 +11,9 @@ is_running() {
   pid=$(cat "$PID_FILE")
   [[ "$pid" =~ ^[0-9]+$ ]] || return 1
   kill -0 "$pid" 2>/dev/null || return 1
-  [[ "$(readlink -f "/proc/$pid/exe" 2>/dev/null || true)" == "$APP" ]]
+  local exe
+  exe=$(readlink "/proc/$pid/exe" 2>/dev/null || true)
+  [[ "$exe" == "$APP" || "$exe" == "$APP (deleted)" ]]
 }
 
 case "${1:-}" in
@@ -30,9 +32,10 @@ case "${1:-}" in
       pid=$(cat "$PID_FILE")
       kill "$pid"
       for _ in $(seq 1 30); do
-        if ! kill -0 "$pid" 2>/dev/null; then break; fi
+        if ! is_running; then break; fi
         sleep 0.1
       done
+      if is_running; then echo 'failed to stop application' >&2; exit 1; fi
       echo 'stopped'
     else
       echo 'not running'
