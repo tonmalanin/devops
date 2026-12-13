@@ -1,0 +1,56 @@
+---
+- name: Verify target is Debian family
+  ansible.builtin.assert:
+    that:
+      - ansible_facts['os_family'] == 'Debian'
+    fail_msg: 'This lab supports Debian/Ubuntu application targets.'
+
+- name: Install dependencies
+  ansible.builtin.apt:
+    name:
+      - ca-certificates
+      - procps
+      - curl
+    state: present
+    update_cache: true
+
+- name: Create application directories
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    mode: '0755'
+  loop:
+    - /opt/lab-app
+    - /opt/lab-app/bin
+
+- name: Copy binary downloaded from Nexus
+  ansible.builtin.copy:
+    src: "{{ playbook_dir }}/../out/lab-app"
+    dest: /opt/lab-app/bin/lab-app
+    mode: '0755'
+  notify: Restart application
+
+- name: Install application management script
+  ansible.builtin.copy:
+    src: run-app.sh
+    dest: /opt/lab-app/run-app.sh
+    mode: '0755'
+  notify: Restart application
+
+- name: Flush restart notifications before starting application
+  ansible.builtin.meta: flush_handlers
+
+- name: Ensure application is running
+  ansible.builtin.command: /opt/lab-app/run-app.sh start
+  register: app_start
+  changed_when: "'started' in app_start.stdout"
+
+- name: Verify app health
+  ansible.builtin.uri:
+    url: http://127.0.0.1:8080/health
+    status_code: 200
+    return_content: true
+  register: health
+  until: health.status == 200
+  retries: 10
+  delay: 1

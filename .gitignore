@@ -1,0 +1,8 @@
+.env
+out/
+allure-results/
+test-results.json
+__pycache__/
+
+.keys/
+*.log

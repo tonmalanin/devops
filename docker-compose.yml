@@ -1,0 +1,22 @@
+services:
+  jenkins:
+    build: ./docker/jenkins
+    ports:
+      - "127.0.0.1:8080:8080"
+    volumes:
+      - jenkins_home:/var/jenkins_home
+  nexus:
+    image: sonatype/nexus3:latest
+    ports:
+      - "127.0.0.1:8081:8081"
+    volumes:
+      - nexus_data:/nexus-data
+  apphost:
+    build: ./docker/target
+    environment:
+      TARGET_PASSWORD: ${TARGET_PASSWORD:?Set TARGET_PASSWORD in .env}
+    ports:
+      - "127.0.0.1:8082:8080"
+volumes:
+  jenkins_home:
+  nexus_data:

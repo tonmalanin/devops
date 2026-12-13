@@ -1,0 +1,8 @@
+---
+- name: Deploy Go application
+  hosts: application
+  vars:
+    ansible_user: "{{ lookup('env', 'TARGET_USER') }}"
+    ansible_password: "{{ lookup('env', 'TARGET_PASSWORD') }}"
+  roles:
+    - application
